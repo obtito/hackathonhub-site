@@ -30370,15 +30370,17 @@ function pageCheck(){
     <div id="ckStage"></div></div>`;
   const ta=$('#cTa'),stage=$('#ckStage'),pdfInput=$('#cPdf'),pdfButton=$('#cPickPdf'),pdfStatus=$('#cPdfStatus'),goButton=$('#cGo');
   let srv=false,ready=false,busy=false,pendingGo=false,eng=localStorage.getItem('hub:ck:engine')||'ai';
+  // On the hosted site the user's chosen operation is the connection check.
+  const canUseAI=()=>ONLINE||ready;
   let pdfName='',pdfRequest=null;
   const clearPdf=()=>{pdfRequest?.abort();pdfRequest=null;pdfName='';pdfStatus.textContent='';pdfButton.disabled=false;goButton.disabled=false;};
   const isURL=v=>/^(https?:\/\/|www\.)[^\s]+$/i.test(v.trim());
   const normURL=v=>(v=v.trim(),/^www\./i.test(v)?'https://'+v:v);
   const mode=()=>{const v=ta.value.trim(),m=$('#cMode');ta.rows=v.length>120||v.includes('\n')?8:2;$('#cLen').textContent=v&&!isURL(v)?v.length+' 字':'';
-    if(!v){m.className='ck-mode';m.innerHTML=srv&&ready?'<i class="dot g"></i>智能体已就绪 · 贴链接或原文':srv?'<i class="dot a"></i>服务没配模型 · 只能用本地规则':'<i class="dot a"></i>没连上智能体服务 · '+NOSRV;return;}
-    if(isURL(v)){m.className='ck-mode ai';m.innerHTML=ready?'<i class="dot g"></i>智能体模式 · 打开官网 → 找规则子页 → 拆十项 → 核对原句':'<i class="dot r"></i>读官网要连上智能体服务：'+NOSRV;}
-    else{const ai=ready&&eng!=='local';m.className='ck-mode '+(ai?'ai':'');m.innerHTML=ai?'<i class="dot g"></i>智能体模式 · 模型拆解 + 本地规则交叉核对':'<i class="dot a"></i>本地规则模式 · 不联网，几毫秒出结果';}
-    const sw=$('#ckSw');sw.hidden=!(ready&&v&&!isURL(v));$$('button',sw).forEach(b=>b.classList.toggle('on',b.dataset.e===eng));};
+    if(!v){m.className='ck-mode';$('#ckSw').hidden=true;m.innerHTML=ONLINE?'<i class="dot"></i>线上智能体 · 贴链接或规则原文':srv&&ready?'<i class="dot g"></i>智能体已就绪 · 贴链接或原文':srv?'<i class="dot a"></i>服务没配模型 · 只能用本地规则':'<i class="dot a"></i>没连上智能体服务 · '+NOSRV;return;}
+    if(isURL(v)){m.className='ck-mode ai';m.innerHTML=canUseAI()?'<i class="dot g"></i>智能体模式 · 打开官网 → 找规则子页 → 拆十项 → 核对原句':'<i class="dot r"></i>读官网要连上智能体服务：'+NOSRV;}
+    else{const ai=canUseAI()&&eng!=='local';m.className='ck-mode '+(ai?'ai':'');m.innerHTML=ai?'<i class="dot g"></i>智能体模式 · 模型拆解 + 本地规则交叉核对':'<i class="dot a"></i>本地规则模式 · 不联网，几毫秒出结果';}
+    const sw=$('#ckSw');sw.hidden=!(canUseAI()&&v&&!isURL(v));$$('button',sw).forEach(b=>b.classList.toggle('on',b.dataset.e===eng));};
   $$('#ckSw button').forEach(b=>b.onclick=()=>{eng=b.dataset.e;localStorage.setItem('hub:ck:engine',eng);mode();});
   ta.oninput=()=>{clearPdf();mode();};
   ta.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey||isURL(ta.value))&&!e.shiftKey){e.preventDefault();go();}};
@@ -30388,7 +30390,7 @@ function pageCheck(){
     if(!file)return;
     if(!/\.pdf$/i.test(file.name))return toast('请选择 PDF 文件');
     if(file.size>25e6)return toast('PDF 超过 25 MB');
-    if(!srv)return toast('导入 PDF 需要文字提取服务。'+NOSRV);
+    if(!ONLINE&&!srv)return toast('导入 PDF 需要文字提取服务。'+NOSRV);
     const request=new AbortController();
     pdfRequest=request;
     pdfButton.disabled=true;
@@ -30416,7 +30418,7 @@ function pageCheck(){
     }
   };
   mode();
-  fetch(API_BASE+'/api/health',{signal:AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>{if(!stage.isConnected)return;srv=true;ready=j.ready;mode();if(pendingGo&&ready)go();}).catch(()=>{if(!stage.isConnected)return;mode();if(pendingGo)toast('读官网要连上智能体服务：'+NOSRV);});
+  if(!ONLINE)fetch(API_BASE+'/api/health',{signal:AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>{if(!stage.isConnected)return;srv=true;ready=j.ready;mode();if(pendingGo&&ready)go();}).catch(()=>{if(!stage.isConnected)return;mode();if(pendingGo)toast('读官网要连上智能体服务：'+NOSRV);});
 
   /* ---------- 开场：工作流程 + 十项体检单 + 可信度 ---------- */
   const FLOW=[['01','打开官网','直接抓取；前端渲染的页面用本机 Chrome 渲染，隐藏的标签页和常见问题也读进来'],['02','找规则子页','在同一站点里找“规则 / 评审标准 / FAQ / 赛道说明”，同时读最多 3 页'],['03','拆出十项','模型按固定十项拆解，措辞照原文强度；本地规则再独立抽一遍做交叉核对'],['04','逐句核对','每条引用必须是原文的连续片段，对不上的自动降级为“待确认”']];
@@ -30481,7 +30483,7 @@ function pageCheck(){
           <div class="ck-src-list">${(R.sources||[]).map(s=>`<span>${s.url?`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc((s.label||s.title||s.url).slice(0,28))}</a>`:esc(s.title)}<em>${esc(s.mode||'')} · ${coveredSource(s)}</em></span>`).join('')}</div></div>
         <div class="ck-kpis"><div class="r"><b>${red}</b><span>需要注意</span></div><div class="a"><b>${cnt('待确认')+cnt('要准备')}</b><span>要准备 / 待确认</span></div><div class="n"><b>${cnt('未说明')}</b><span>原文未说明</span></div>
           ${R.verify?`<div class="v"><b>${R.verify.ok}/${R.verify.all}</b><span>原句已核对</span></div>`:''}</div>
-        <div class="ck-acts"><button class="btn sm" id="ckMd">复制为 Markdown</button>${R.engine==='local'&&ready?'<button class="btn hl sm" id="ckAi">让智能体再拆一遍</button>':''}<button class="btn sm" id="ckNew">重新体检</button></div>
+        <div class="ck-acts"><button class="btn sm" id="ckMd">复制为 Markdown</button>${R.engine==='local'&&canUseAI()?'<button class="btn hl sm" id="ckAi">让智能体再拆一遍</button>':''}<button class="btn sm" id="ckNew">重新体检</button></div>
       </div>
       ${Array.isArray(R.advice)&&R.advice.length?`<section class="ck-ask"><h3>下一步怎么做</h3><ol>${R.advice.map(a=>`<li><b>${esc(a.when)}</b> · ${esc(a.action)}<div class="ck-qs"><q>${esc(a.quote)}</q></div></li>`).join('')}</ol></section>`:''}
       ${R.timeline&&R.timeline.length?`<div class="ck-tl">${R.timeline.map(t=>`<div><em>${esc(t.date)}</em><span>${esc(t.label)}</span></div>`).join('')}</div>`:''}
@@ -30512,7 +30514,7 @@ function pageCheck(){
 
   async function agentRun(payload,label,file=''){if(busy)return;busy=true;running(label);const t0=Date.now();
     const tm=setInterval(()=>{const e=$('#ckSec',stage);e&&stage.isConnected?e.textContent=((Date.now()-t0)/1000).toFixed(1)+' 秒':clearInterval(tm);},100);
-    try{const r=await fetch(API_BASE+'/api/rules',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    try{const r=await fetch(API_BASE+'/api/rules',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(180000)});
       if(!r.ok&&!(r.headers.get('content-type')||'').includes('ndjson')){const j=await r.json().catch(()=>({}));throw new Error(j.error||'请求失败 '+r.status);}
       const rd=r.body.getReader(),dec=new TextDecoder();let buf='',fin=null;
       for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){const ln=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!ln)continue;const o=JSON.parse(ln);if(o.done)fin=o;else addStep(o);}}
@@ -30522,17 +30524,19 @@ function pageCheck(){
       if(file&&R.sources?.[0])R.sources[0]={...R.sources[0],title:file,mode:'PDF 原文'};
       addStep({step:'local',msg:'用本地规则独立再抽一遍，交叉核对',ms:Date.now()-t0});crossCheck(R);
       await new Promise(r=>setTimeout(r,450));clearInterval(tm);result(R);}
-    catch(err){clearInterval(tm);busy=false;if(!stage.isConnected)return;const ol=$('#ckSteps');if(ol){ol.insertAdjacentHTML('beforeend',`<li class="err"><i></i><span class="k">出错</span><span class="m">${esc(err.message)}${payload.url?'<small>网站打不开或需要登录时，可以把规则文字复制过来粘贴</small>':''}</span></li>`);$$('li.cur',ol).forEach(l=>l.classList.remove('cur'));$('.ck-log-h b').textContent='没有完成';$('.ck-pulse').classList.add('off');}
-      else toast(err.message);}}
+    catch(err){clearInterval(tm);busy=false;if(!stage.isConnected)return;
+      const message=err.name==='TimeoutError'?'等待 AI 回复超时，请再点一次「开始体检」。':err instanceof TypeError?'浏览器未能连接体检服务。请重试，或换手机热点再试；粘贴的原文会保留。':err.message;
+      const ol=$('#ckSteps');if(ol){ol.insertAdjacentHTML('beforeend',`<li class="err"><i></i><span class="k">出错</span><span class="m">${esc(message)}${payload.url?'<small>网站打不开或需要登录时，可以把规则文字复制过来粘贴</small>':''}</span></li>`);$$('li.cur',ol).forEach(l=>l.classList.remove('cur'));$('.ck-log-h b').textContent='没有完成';$('.ck-pulse').classList.add('off');}
+      else toast(message);}}
   function go(){if(busy||pdfRequest)return;const v=ta.value.trim();if(!v)return toast('先填写官网链接、粘贴原文或导入 PDF');
-    if(isURL(v)){if(!ready)return toast(srv?'服务没配模型 Key':'读官网要连上智能体服务：'+NOSRV);const u=normURL(v);return agentRun({url:u},u);}
-    if(v.length<10)return toast('规则原文太短了');if(ready&&eng!=='local')return agentRun({text:v},(pdfName||'粘贴的规则原文')+' · '+v.length+' 字',pdfName);result(localResult(v,pdfName));}
+    if(isURL(v)){if(!canUseAI())return toast(srv?'服务没配模型 Key':'读官网要连上智能体服务：'+NOSRV);const u=normURL(v);return agentRun({url:u},u);}
+    if(v.length<10)return toast('规则原文太短了');if(canUseAI()&&eng!=='local')return agentRun({text:v},(pdfName||'粘贴的规则原文')+' · '+v.length+' 字',pdfName);result(localResult(v,pdfName));}
   goButton.onclick=go;
-  $$('[data-pre]').forEach(b=>b.onclick=()=>{if(busy)return;clearPdf();ta.value=PRESETS[+b.dataset.pre].t;mode();result(localResult(ta.value));});
+  $$('[data-pre]').forEach(b=>b.onclick=()=>{if(busy)return;clearPdf();ta.value=PRESETS[+b.dataset.pre].t;mode();go();});
   $$('[data-url]').forEach(b=>b.onclick=()=>{if(busy)return;clearPdf();ta.value=b.dataset.url;mode();go();});
   const lb=$('#ckLast');lb&&(lb.onclick=()=>result(last));
   intro();
-  if(pasted){ta.value=pasted;mode();if(isURL(pasted)){if(ready)go();else pendingGo=true;}else result(localResult(pasted));}
+  if(pasted){ta.value=pasted;mode();if(isURL(pasted)){if(canUseAI())go();else pendingGo=true;}else result(localResult(pasted));}
 }
 
 /* ---------- 本地读取文件（作品账本与交件检查共用） ---------- */
