@@ -761,7 +761,7 @@ input[type=range]{accent-color:var(--hl)}
 .ck-chip.url{color:var(--ink)}.ck-chip.last{border-style:dashed}
 /* 开场 */
 .ck-sw{display:flex;padding:3px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
-.ck-sw[hidden]{display:none}
+.ck-sw{flex-shrink:0}.ck-sw button:disabled{opacity:.5;cursor:default}
 .ck-sw button{font:inherit;font-size:12.5px;color:var(--ink3);background:none;border:0;padding:5px 10px;border-radius:7px;cursor:pointer}
 .ck-sw button.on{background:rgba(255,255,255,.1);color:var(--ink)}
 .ck-priv{font-size:12px;color:var(--ink3);margin:12px 0 0;max-width:60em;line-height:1.6}
@@ -30361,7 +30361,7 @@ function pageCheck(){
       <p class="ck-lead">填写比赛官网链接、粘贴原文或导入赛制 PDF。体检会拆解十项规则，并给出能定位到原文的依据。</p>
       <div class="ck-box" id="ckBox">
         <textarea id="cTa" rows="2" placeholder="https://… 粘贴比赛官网链接，或者把规则原文粘贴到这里"></textarea>
-        <div class="ck-box-f"><span class="ck-mode" id="cMode"></span><span class="ck-len" id="cLen"></span><div class="ck-sw" id="ckSw" hidden><button data-e="ai">智能体</button><button data-e="local">本地规则</button></div><button class="btn hl" id="cGo">开始体检</button></div>
+        <div class="ck-box-f"><span class="ck-mode" id="cMode"></span><span class="ck-len" id="cLen"></span><div class="ck-sw" id="ckSw" role="group" aria-label="体检分析方式"><button type="button" data-e="ai">智能体分析</button><button type="button" data-e="local">本地规则分析</button></div><button class="btn hl" id="cGo">开始体检</button></div>
       </div>
       <div class="ck-try"><button type="button" class="btn sm" id="cPickPdf">导入 PDF</button><input type="file" accept=".pdf,application/pdf" id="cPdf" hidden><span id="cPdfStatus" role="status"></span></div>
       <div class="ck-try"><span>试试</span>${SITES.map(([n,u,d])=>`<button class="ck-chip url" data-url="${esc(u)}" title="${esc(d)}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2.5-2.5a3.5 3.5 0 0 0-5-5L10 5M11.5 8.5a3.5 3.5 0 0 0-5 0L4 11a3.5 3.5 0 0 0 5 5l1-1"/></svg>${esc(n)}</button>`).join('')}${PRESETS.map((p,i)=>`<button class="ck-chip" data-pre="${i}">${esc(p.n)}</button>`).join('')}${last?`<button class="ck-chip last" id="ckLast">上次：${esc((last.name||'体检结果').slice(0,18))}</button>`:''}</div>
@@ -30376,11 +30376,22 @@ function pageCheck(){
   const clearPdf=()=>{pdfRequest?.abort();pdfRequest=null;pdfName='';pdfStatus.textContent='';pdfButton.disabled=false;goButton.disabled=false;};
   const isURL=v=>/^(https?:\/\/|www\.)[^\s]+$/i.test(v.trim());
   const normURL=v=>(v=v.trim(),/^www\./i.test(v)?'https://'+v:v);
-  const mode=()=>{const v=ta.value.trim(),m=$('#cMode');ta.rows=v.length>120||v.includes('\n')?8:2;$('#cLen').textContent=v&&!isURL(v)?v.length+' 字':'';
-    if(!v){m.className='ck-mode';$('#ckSw').hidden=true;m.innerHTML=ONLINE?'<i class="dot"></i>线上智能体 · 贴链接或规则原文':srv&&ready?'<i class="dot g"></i>智能体已就绪 · 贴链接或原文':srv?'<i class="dot a"></i>服务没配模型 · 只能用本地规则':'<i class="dot a"></i>没连上智能体服务 · '+NOSRV;return;}
-    if(isURL(v)){m.className='ck-mode ai';m.innerHTML=canUseAI()?'<i class="dot g"></i>智能体模式 · 打开官网 → 找规则子页 → 拆十项 → 核对原句':'<i class="dot r"></i>读官网要连上智能体服务：'+NOSRV;}
-    else{const ai=canUseAI()&&eng!=='local';m.className='ck-mode '+(ai?'ai':'');m.innerHTML=ai?'<i class="dot g"></i>智能体模式 · 模型拆解 + 本地规则交叉核对':'<i class="dot a"></i>本地规则模式 · 不联网，几毫秒出结果';}
-    const sw=$('#ckSw');sw.hidden=!(canUseAI()&&v&&!isURL(v));$$('button',sw).forEach(b=>b.classList.toggle('on',b.dataset.e===eng));};
+  const mode=()=>{
+    const v=ta.value.trim(),url=isURL(v),m=$('#cMode');
+    const available=canUseAI(),ai=url||(available&&eng!=='local');
+    ta.rows=v.length>120||v.includes('\n')?8:2;
+    $('#cLen').textContent=v&&!url?v.length+' 字':'';
+    for(const button of $$('#ckSw button')){
+      const isAI=button.dataset.e==='ai',selected=isAI===ai;
+      button.disabled=isAI?!available:url;
+      button.classList.toggle('on',selected);
+      button.setAttribute('aria-pressed',String(selected));
+    }
+    m.className='ck-mode'+(ai?' ai':'');
+    if(url)m.innerHTML=available?'<i class="dot g"></i>网址需要智能体读取；粘贴原文可用本地规则分析。':'<i class="dot r"></i>读官网需要智能体服务：'+NOSRV;
+    else if(ai)m.innerHTML='<i class="dot g"></i>智能体分析 · '+(v?'模型拆解并核对原文':'粘贴规则原文或填写官网链接');
+    else m.innerHTML='<i class="dot a"></i>本地规则模式 · 在浏览器内分析'+(available?'':' · '+NOSRV);
+  };
   $$('#ckSw button').forEach(b=>b.onclick=()=>{eng=b.dataset.e;localStorage.setItem('hub:ck:engine',eng);mode();});
   ta.oninput=()=>{clearPdf();mode();};
   ta.onkeydown=e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey||isURL(ta.value))&&!e.shiftKey){e.preventDefault();go();}};
