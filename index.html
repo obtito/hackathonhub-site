@@ -30235,6 +30235,7 @@ function pageCheck(){
           ${R.verify?`<div class="v"><b>${R.verify.ok}/${R.verify.all}</b><span>原句已核对</span></div>`:''}</div>
         <div class="ck-acts"><button class="btn sm" id="ckMd">复制为 Markdown</button>${R.engine==='local'&&ready?'<button class="btn hl sm" id="ckAi">让智能体再拆一遍</button>':''}<button class="btn sm" id="ckNew">重新体检</button></div>
       </div>
+      ${Array.isArray(R.advice)&&R.advice.length?`<section class="ck-ask"><h3>下一步怎么做</h3><ol>${R.advice.map(a=>`<li><b>${esc(a.when)}</b> · ${esc(a.action)}<div class="ck-qs"><q>${esc(a.quote)}</q></div></li>`).join('')}</ol></section>`:''}
       ${R.timeline&&R.timeline.length?`<div class="ck-tl">${R.timeline.map(t=>`<div><em>${esc(t.date)}</em><span>${esc(t.label)}</span></div>`).join('')}</div>`:''}
       ${R.cross?`<div class="warn-line amber">本地规则在原文里找到了 ${R.cross} 项模型判为“未说明”的句子，已标成待确认，请对照原文。</div>`:''}
       <div class="ck-main">
@@ -30246,14 +30247,14 @@ function pageCheck(){
             ${f.note?`<div class="ck-note">${md(f.note)}</div>`:''}</div>`).join('')}</div>
         <aside class="ck-src"><div class="ck-src-h"><b>原文</b><span id="ckSrcT">点左边任一项，定位它依据的原句</span></div><div class="ck-src-b" id="ckSrc">${srcHTML(R.text,[])}</div></aside>
       </div>
-      ${R.ask&&R.ask.length?`<div class="ck-ask"><h3>报名前建议问主办方</h3><ol>${R.ask.map(a=>`<li>${esc(a)}</li>`).join('')}</ol></div>`:''}
+      ${R.ask&&R.ask.length?`<div class="ck-ask"><h3>需要向主办方确认的问题</h3><ol>${R.ask.map(a=>`<li>${esc(a)}</li>`).join('')}</ol></div>`:''}
       <p class="ck-foot">${R.engine==='ai'?'模型拆解 + 原句逐条核对 + 本地规则交叉检查。':'本地规则抽取，只给候选结论。'}结论以主办方原文为准；标“待确认”的请向主办方问清楚。</p></section>`;
     const src=$('#ckSrc');
     $$('.ck-card',stage).forEach(c=>c.onclick=()=>{if(!c.isConnected||!$('#ckSrcT'))return;$$('.ck-card',stage).forEach(x=>x.classList.toggle('on',x===c));const f=R.fields[+c.dataset.i];const qs=(f.hl||f.quotes.filter(q=>q.ok).map(q=>q.t)).concat(f.local?[f.local]:[]);
       const first=R.pdfName&&spans(R.text,qs)[0];
       const page=first&&[...R.text.slice(0,first[0]).matchAll(/^===== 第 (\d+) 页 =====$/gm)].at(-1)?.[1];
       src.innerHTML=srcHTML(R.text,qs);$('#ckSrcT').textContent=qs.length?`${f.n}${page?' · PDF 第 '+page+' 页':''} · ${qs.length} 处原句`:`${f.n} · 未匹配到原句`;const m=$('mark',src);if(m)src.scrollTo({top:m.offsetTop-src.clientHeight/3,behavior:'smooth'});});
-    $('#ckMd').onclick=()=>{const t=`# ${R.name||'细则体检'}\n\n${R.summary||''}\n\n| 项目 | 结论 | 状态 | 原文 |\n|---|---|---|---|\n`+R.fields.map(f=>`| ${f.n} | ${f.value.replace(/\|/g,'\\|')} | ${f.tag} | ${f.quotes.map(q=>q.t).join(' / ').replace(/\|/g,'\\|')||'—'} |`).join('\n')+(R.ask&&R.ask.length?`\n\n## 报名前建议问主办方\n\n`+R.ask.map(a=>'- '+a).join('\n'):'')+`\n\n来源：${(R.sources||[]).map(s=>s.url||s.title).join('、')}\n\n> 黑客松 Hub 细则体检，以主办方原文为准。`;
+    $('#ckMd').onclick=()=>{const t=`# ${R.name||'细则体检'}\n\n${R.summary||''}${R.advice?.length?'\n\n## 下一步怎么做\n\n'+R.advice.map(a=>`- ${a.when} · ${a.action}（依据：${a.quote}）`).join('\n'):''}\n\n| 项目 | 结论 | 状态 | 原文 |\n|---|---|---|---|\n`+R.fields.map(f=>`| ${f.n} | ${f.value.replace(/\|/g,'\\|')} | ${f.tag} | ${f.quotes.map(q=>q.t).join(' / ').replace(/\|/g,'\\|')||'—'} |`).join('\n')+(R.ask&&R.ask.length?`\n\n## 需要向主办方确认的问题\n\n`+R.ask.map(a=>'- '+a).join('\n'):'')+`\n\n来源：${(R.sources||[]).map(s=>s.url||s.title).join('、')}\n\n> 黑客松 Hub 细则体检，以主办方原文为准。`;
       if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>toast('已复制'),()=>download('细则体检.md',t));
       else download('细则体检.md',t);};
     const ai=$('#ckAi');ai&&(ai.onclick=()=>agentRun({text:R.text},(R.pdfName||'粘贴的规则原文')+' · '+R.text.length+' 字',R.pdfName));
