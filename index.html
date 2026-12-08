@@ -30684,13 +30684,19 @@ function advHtml(){return `<section class="card adv" id="adv">
 function advInit(){const box=$('#adv');if(!box)return;let task='recommend',ready=false;
   const st=$('#advSt'),out=$('#advOut'),ta=$('#advTxt'),btn=$('#advGo'),drop=$('#advDrop'),details=$('.adv-prev',box);
   const drafts={},requests={},imports=new Set();
-  const nW=advWorks().length;$('#advWn').textContent=nW?`带上作品账本里的 ${nW} 件作品`:'作品账本里还没有作品';
   const critList=()=>$('#advCrit').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.+?)[\s:：]+(\d{1,3})\s*(%|分)?$/);return m?{name:m[1].trim(),weight:+m[2]}:null;}).filter(Boolean)
     .map(c=>{const e=EV.find(x=>x.id===$('#advEv').value),k=e&&critOf(e);const d=k&&k.list.find(x=>x.name===c.name);return{name:maskPII(c.name),weight:c.weight,desc:d&&d.desc||''};});
   const payload=()=>{if(task==='review'){const e=EV.find(x=>x.id===$('#advEv').value),c=e&&critOf(e);return{event:e?(e.short||e.name):'（用户自填的比赛）',criteria:critList(),rubric:c?String(c.rubric||'').slice(0,3000):'',project:maskPII(ta.value.trim()).slice(0,14000)};}
     const p={resume:maskPII(ta.value.trim()).slice(0,12000),works:$('#advW').checked?advWorks():[]};
     if(task==='recommend'){p.pref=maskPII($('#advPref').value.trim());p.today=new Date().toISOString().slice(0,10);p.candidates=advCands();}return p;};
   const prev=()=>{const p=payload();$('#advPrev').textContent=JSON.stringify(task==='recommend'?{...p,candidates:`（${p.candidates.length} 场正在征集的比赛：名称、主题、截止、奖励、旧作规则等公开信息）`}:p,null,1);};
+  function syncWorks(){
+    const count=advWorks().length;
+    $('#advWn',box).textContent=count?`带上作品账本里的 ${count} 件作品`:'作品账本里还没有作品';
+    $('#advW',box).disabled=!count;
+    if(details.open)prev();
+  }
+  syncWorks();
   details.ontoggle=()=>{if(details.open)prev();};
   const refreshPreview=()=>{if(details.open)prev();};
   box.addEventListener('input',refreshPreview);
@@ -30772,7 +30778,7 @@ function advInit(){const box=$('#adv');if(!box)return;let task='recommend',ready
     if(ONLINE&&image&&f.size>8e6)throw new Error('线上图片不能超过 8 MB');
     if(f.size>25e6)throw new Error('文件超过 25 MB');
     await health;
-    if(!srv)throw new Error('读这类文件要连上智能体服务：'+NOSRV);
+    if(!ONLINE&&!srv)throw new Error('读这类文件要连上智能体服务：'+NOSRV);
     const r=await fetch(API_BASE+'/api/extract',{method:'POST',headers:{'x-filename':'material.'+ext},body:f});
     const j=await r.json();if(!j.ok)throw new Error(j.error);return j.text;
   };
@@ -30808,14 +30814,14 @@ function advInit(){const box=$('#adv');if(!box)return;let task='recommend',ready
     drop.ondrop=e=>{e.preventDefault();e.stopPropagation();n=0;drop.classList.remove('over');addFiles(e.dataTransfer.files);};
     box.ondragover=e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();drop.classList.add('over');}};
     box.ondrop=e=>{if(e.dataTransfer.files.length){e.preventDefault();drop.classList.remove('over');n=0;addFiles(e.dataTransfer.files);}};}
-  const health=fetch(API_BASE+'/api/health',{signal:AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>{
+  if(ONLINE)st.textContent='线上智能体 · 可开始分析';
+  const health=ONLINE?Promise.resolve():fetch(API_BASE+'/api/health',{signal:AbortSignal.timeout(2500)}).then(r=>r.json()).then(j=>{
     srv=true;ready=!!j.ready;
     st.className='pill '+(ready?'green':'amber');
-    st.textContent=ready?'已连接 · '+String(j.model||'智能体').split('/').pop():'服务已启动 但没配置 Key';
+    st.textContent=ready?'已连接 · '+String(j.model||'智能体').split('/').pop():'服务已启动，但未配置模型';
   }).catch(()=>{
-    st.className='pill amber';
-    st.textContent=ONLINE?'服务暂时连不上':'需要启动本地服务';
-    $('#advHint',box).textContent=ONLINE?'线上服务暂时连不上，稍后刷新这一页':'双击项目文件夹里的 启动智能体.command 再刷新这一页';
+    st.className='pill amber';st.textContent='需要启动本地服务';
+    $('#advHint',box).textContent=NOSRV;
   });
   async function runAnalysis(replace=false){
     const target=task;
@@ -30826,7 +30832,7 @@ function advInit(){const box=$('#adv');if(!box)return;let task='recommend',ready
       if(!body.project)return toast('先粘贴或拖入项目介绍');
       if(body.criteria.length<2)return toast('评分维度至少两项 每行写“名称 权重”');
     }else if(!body.resume&&!body.works.length)return toast('先粘贴简历或在账本里登记作品');
-    if(!ready)return toast('智能体服务没连上：'+NOSRV);
+    if(!ONLINE&&!ready)return toast('智能体服务没连上：'+NOSRV);
     const messages={
       recommend:'正在对照 '+(body.candidates?.length||0)+' 场征集中的比赛 通常要 30–70 秒',
       review:'正在按 '+(body.criteria?.length||0)+' 个评分维度逐项打分 通常要 20–40 秒',
@@ -30850,13 +30856,14 @@ function advInit(){const box=$('#adv');if(!box)return;let task='recommend',ready
         body:JSON.stringify({task:target,payload:body}),
         signal:request.controller.signal
       });
-      const j=await r.json();
-      if(!j.ok)throw new Error(j.error||'请求失败');
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.ok)throw new Error(j.error||'分析服务返回 HTTP '+r.status+'，请重试');
       if(!current())return;
+      st.className='pill green';st.textContent='已连接 · '+(j.model||'智能体');
       Object.assign(request,{data:j.data,model:j.model,ms:j.ms});
       try{sessionStorage.setItem('hub:adv:'+target,JSON.stringify(j.data));}catch(e){}
     }catch(err){
-      if(current())request.error=err.message;
+      if(current())request.error=err instanceof TypeError?'浏览器未能连接分析服务，请重试或切换网络。已填写的内容仍在。':err.message;
     }finally{
       clearInterval(tm);
       if(current()){
@@ -30913,12 +30920,13 @@ function advInit(){const box=$('#adv');if(!box)return;let task='recommend',ready
       <div style="margin-top:14px"><button class="btn dark sm" data-torec>据此推荐比赛</button></div></div>`;}
   const pre=sessionStorage.getItem('hub:adv:pre');if(pre){sessionStorage.removeItem('hub:adv:pre');try{const o=JSON.parse(pre);if(o.task==='review'){if(o.id&&$(`#advEv option[value="${CSS.escape(o.id)}"]`)){$('#advEv').value=o.id;fillCrit();}setTab('review');setTimeout(()=>box.scrollIntoView({behavior:'smooth',block:'start'}),200);}}catch(e){}}
   else showTask();
+  return syncWorks;
 }
 
 /* ---------- 作品账本 ---------- */
 function pageLedger(){
   const works=loadWorks();
-  const save=()=>store.set('works',works);
+  const save=()=>{store.set('works',works);syncWorks();};
   /* ---------- 交付要求对照 ---------- */
   function vidLimit(e){const t=(e.deliverables||[]).join('；')+'；'+(e.notes||'');let m=t.match(/(\d+)\s*[-–~～至到]\s*(\d+)\s*分钟/);if(m)return{min:+m[1]*60,max:+m[2]*60,raw:m[0]};
     m=t.match(/(?:不超过|不得超过|时长\s*≤?|以内|限)\s*(\d+)\s*分钟|(\d+)\s*分钟(?:以内|内)/);if(m)return{max:+(m[1]||m[2])*60,raw:m[0]};return null;}
@@ -30989,7 +30997,7 @@ function pageLedger(){
       <div id="wl"></div>
     </div>${advHtml()}</div>`;
   $('#wf').onsubmit=async e=>{e.preventDefault();const n=$('#wn').value.trim();if(!n)return;works.unshift({name:n,subs:[],files:[]});save();$('#wn').value='';const fl=$('#wfiles').files;render();if(fl&&fl.length){await addFiles(0,fl);$('#wfiles').value='';}};
-  render();advInit();
+  render();const syncWorks=advInit();
 }
 
 
