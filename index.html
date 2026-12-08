@@ -1422,6 +1422,14 @@ body.is-home.at-top .top{background:transparent;backdrop-filter:none;-webkit-bac
 .community-form{background:var(--card-solid);border:1px solid var(--line2);border-radius:14px;padding:20px;margin:20px 0}
 .community-form h2{margin-top:0}.community-form label{display:grid;gap:5px;margin:12px 0;font-weight:600}
 .community-form input,.community-form textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:10px}
+
+.community-ranks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0 0 28px}
+.community-rank{border:1px solid var(--line2);border-radius:14px;background:var(--card-solid);padding:18px 20px}
+.community-rank h2{margin:0 0 8px}.community-rank a{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line2);font-weight:600}
+.community-rank a:hover,.community-sources a:hover{text-decoration:underline}.community-rank small{white-space:nowrap;font-weight:400}.community-rank p,.community-sources{font-size:14px;color:var(--ink2)}
+.community-sources a{text-decoration:underline;text-underline-offset:3px;margin-right:12px}
+.community [data-like][aria-pressed="true"]{background:var(--hl);color:var(--ink)}
+@media(max-width:640px){.community-ranks{grid-template-columns:1fr;gap:10px}.community-rank{padding:16px}}
 .community-form textarea{resize:vertical}.community-actions{justify-content:flex-start;flex-wrap:wrap}.community [role=status]:empty{display:none}
 </style>
 </head>
@@ -31401,6 +31409,7 @@ function pageCommunity(postId){
     <div>${detail?'<a class="more" href="#/community">← 全部讨论</a>':'<h1>参赛社区</h1><p>交流参赛心得、组队经验和路演技巧。</p>'}</div>
     ${detail?'':'<button class="btn dark" data-compose>发起讨论</button>'}</header>
     <article data-topic></article><div data-editor></div>
+    ${detail?'':'<div class="community-ranks" data-ranks hidden><section class="community-rank"><h2>待回复</h2><div data-unanswered></div></section><section class="community-rank"><h2>点赞最多</h2><div data-popular></div></section></div>'}
     <section aria-label="${detail?'最新回复':'最新讨论'}"><h2>${detail?'最新回复':'最新讨论'}</h2><div data-items></div>
     <p role="status" data-status>正在加载…</p><button class="btn sm" data-more hidden>查看更多</button></section></div>`;
   const board=$('.community',view);
@@ -31409,13 +31418,45 @@ function pageCommunity(postId){
   let cursor=null;
   const date=t=>new Date(t*1000).toLocaleString('zh-CN',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
   const byline=row=>`<small>${esc(row.nickname)} · ${esc(date(row.created))}</small>`;
-  const thread=row=>`<a class="community-row" href="#/community/${row.id}"><div><h3>${esc(row.title)}</h3><p>${esc(row.body.slice(0,140))}</p>${byline(row)}</div><span>${row.replies} 回复</span></a>`;
+  const thread=row=>`<a class="community-row" href="#/community/${row.id}"><div><h3>${esc(row.title)}</h3><p>${esc(row.body.slice(0,140))}</p>${byline(row)}</div><span>${row.replies} 回复 · ${row.likes||0} 赞</span></a>`;
   const reply=row=>`<article class="community-reply">${byline(row)}<p>${esc(row.body)}</p></article>`;
   async function request(url,options){
     const response=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(16000)});
     const data=await response.json();
     if(!response.ok)throw new Error(data.error||'请稍后重试');
     return data;
+  }
+  function deviceId(){
+    let device=window.hubBoardDevice||crypto.randomUUID();
+    try{device=localStorage.getItem('hub:board:device')||device;localStorage.setItem('hub:board:device',device);}catch{}
+    return window.hubBoardDevice=device;
+  }
+  function renderRanks(data){
+    for(const key of ['unanswered','popular']){
+      const rows=data[key]||[];
+      at('[data-'+key+']').innerHTML=rows.length?rows.map(row=>`<a href="#/community/${row.id}">${esc(row.title)}<small>${key==='popular'?row.likes+' 赞':'去回复'}</small></a>`).join(''):
+        `<p>${key==='popular'?'还没有获赞的讨论。打开你喜欢的问题，点个赞吧。':'每个问题都已经有人回复了。'}</p>`;
+    }
+    at('[data-ranks]').hidden=false;
+  }
+  function bindLike(count){
+    const button=at('[data-like]'),key='hub:board:like:'+deviceId()+':'+postId;
+    window.hubBoardLikes ||= {};
+    let liked=window.hubBoardLikes[key]||false;
+    try{liked=localStorage.getItem(key)==='1';}catch{}
+    function paint(){button.setAttribute('aria-pressed',String(liked));button.textContent=(liked?'已点赞':'点赞')+' · '+count;}
+    paint();
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        const next=!liked;
+        const result=await request(endpoint+'/like',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device:deviceId(),liked:next})});
+        liked=next;count=result.likes;window.hubBoardLikes[key]=liked;
+        try{if(liked)localStorage.setItem(key,'1');else localStorage.removeItem(key);}catch{}
+        paint();
+      }catch(error){toast(error.message||'点赞未确认，请重试');}
+      finally{button.disabled=false;}
+    };
   }
   function editor(){
     const area=at('[data-editor]');
@@ -31441,9 +31482,7 @@ function pageCommunity(postId){
       const inputs=[...form.querySelectorAll('input,textarea,[data-cancel]')];inputs.forEach(el=>el.disabled=true);
       msg.textContent='正在发表…';
       try{
-        let device=window.hubBoardDevice||crypto.randomUUID();
-        try{device=localStorage.getItem('hub:board:device')||device;localStorage.setItem('hub:board:device',device);}catch{}
-        window.hubBoardDevice=device;
+        const device=deviceId();
         const saved=await request(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...fields,device,receipt})});
         try{localStorage.setItem('hub:board:nick',fields.nickname.trim());}catch{}
         if(!board.isConnected)return;
@@ -31464,9 +31503,10 @@ function pageCommunity(postId){
       if(!append){
         items.replaceChildren();
         if(detail){
-          at('[data-topic]').innerHTML=`<h1>${esc(data.post.title)}</h1>${byline(data.post)}<p class="community-body">${esc(data.post.body)}</p><button class="btn dark" data-compose>写回复</button>`;
+          at('[data-topic]').innerHTML=`<h1>${esc(data.post.title)}</h1>${byline(data.post)}<p class="community-body">${esc(data.post.body)}</p>${data.post.sources?.length?`<p class="community-sources">参考资料 · ${data.post.sources.map(ref=>`<a href="${esc(ref.url)}" target="_blank" rel="noopener noreferrer">${esc(ref.label)}</a>`).join('')}</p>`:''}<div class="community-actions"><button class="btn dark" data-compose>写回复</button><button class="btn sm" data-like>点赞</button></div>`;
           at('[data-compose]').onclick=editor;
-        }
+          bindLike(data.post.likes||0);
+        }else{renderRanks(data);}
       }
       items.insertAdjacentHTML('beforeend',data.items.map(detail?reply:thread).join(''));
       cursor=data.next;more.hidden=!cursor;more.textContent='查看更多';
