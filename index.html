@@ -30104,7 +30104,7 @@ function pageCheck(){
     ['deliver','交付物','到底交哪几份、什么格式、视频多长','漏交一份就是废卷'],['ip','作品版权','作品和源码归谁，哪些奖项要交出版权',ipHost!=null?`写了版权条款的比赛里 ${ipHost}% 交给主办方，${ipNone}% 没写归属`:'获奖后版权归谁要先看清'],
     ['old','旧作 / 原创','能不能拿以前的作品或参加过别的比赛的作品',oldNo!=null?`写了旧作规则的比赛里 ${oldNo}% 不能直接投旧作`:'旧作被判违规会取消名次'],['onsite','是否到场','决赛、路演、颁奖要不要线下到场','不到场常被视为自动放弃'],
     ['ai','AI 使用','能不能用 AI、要不要声明、限不限定平台','没声明 AI 使用可能被判违规'],['privacy','数据与隐私','数据来源、合规说明、样机或数据借用协议','数据赛常要求单独交合规说明']];
-  const SITES=[['Rokid Spatial Joy 官网','https://spatialjoy.rokid.com/2026','前端渲染 + 评奖标准子页'],['Kiroween（Devpost）','https://kiroween.devpost.com/','英文官网 + Rules 子页'],['绿联 AI NAS 黑客松','https://hackathon.ugnas.com/','中文官网']];
+  const SITES=PAGES_API_BASE?[['大连理工大学黑客松官网','https://ss.dlut.edu.cn/info/1371/34062.htm','已验证可读取的赛事官网']]:[['Rokid Spatial Joy 官网','https://spatialjoy.rokid.com/2026','前端渲染 + 评奖标准子页'],['Kiroween（Devpost）','https://kiroween.devpost.com/','英文官网 + Rules 子页'],['绿联 AI NAS 黑客松','https://hackathon.ugnas.com/','中文官网']];
   const last=(()=>{try{return JSON.parse(sessionStorage.getItem('hub:ck:last')||'null');}catch(e){return null;}})();
   view.innerHTML=`<div class="page wrap ck">
     <section class="ck-hero">
@@ -30117,7 +30117,7 @@ function pageCheck(){
       </div>
       <div class="ck-try"><button type="button" class="btn sm" id="cPickPdf">导入 PDF</button><input type="file" accept=".pdf,application/pdf" id="cPdf" hidden><span id="cPdfStatus" role="status"></span></div>
       <div class="ck-try"><span>试试</span>${SITES.map(([n,u,d])=>`<button class="ck-chip url" data-url="${esc(u)}" title="${esc(d)}"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2.5-2.5a3.5 3.5 0 0 0-5-5L10 5M11.5 8.5a3.5 3.5 0 0 0-5 0L4 11a3.5 3.5 0 0 0 5 5l1-1"/></svg>${esc(n)}</button>`).join('')}${PRESETS.map((p,i)=>`<button class="ck-chip" data-pre="${i}">${esc(p.n)}</button>`).join('')}${last?`<button class="ck-chip last" id="ckLast">上次：${esc((last.name||'体检结果').slice(0,18))}</button>`:''}</div>
-      <p class="ck-priv">导入 PDF 会把文件交给服务端提取文字。点击开始时，智能体模式会把提取的文字或官网规则交给模型，本地规则模式在浏览器里分析文本。请只导入可用于体检的公开赛制。</p>
+      <p class="ck-priv">${PAGES_API_BASE?'试跑期间仅支持部分赛事官网链接。其他赛事可以粘贴规则原文，或导入有文字层的 PDF。 ':''}导入 PDF 会把文件交给服务端提取文字。点击开始时，智能体模式会把提取的文字或官网规则交给模型，本地规则模式在浏览器里分析文本。请只导入可用于体检的公开赛制。</p>
     </section>
     <div id="ckStage"></div></div>`;
   const ta=$('#cTa'),stage=$('#ckStage'),pdfInput=$('#cPdf'),pdfButton=$('#cPickPdf'),pdfStatus=$('#cPdfStatus'),goButton=$('#cGo');
