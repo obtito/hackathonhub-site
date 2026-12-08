@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="strict-origin">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>黑客松 Hub · 找比赛，也读懂比赛</title>
 <meta name="description" content="收录黑客松与 AI 创作赛。每场拆出评分、交付、版权、旧作、到场等细则，每一条附原文出处。">
@@ -30374,8 +30375,9 @@ function pageCheck(){
 
 
 /* ---------- AI 参赛顾问（推荐比赛与学习方向 / 简历分析） ---------- */
-const ONLINE=location.pathname.startsWith('/site');
-const API_BASE=location.protocol==='file:'?'http://127.0.0.1:8787':ONLINE?'/site':'';
+const PAGES_API_BASE='https://c-2129948644878073858.zzai.scnet.cn:58043/site';
+const ONLINE=location.protocol!=='file:'&&(Boolean(PAGES_API_BASE)||location.pathname.startsWith('/site'));
+const API_BASE=location.protocol==='file:'?'http://127.0.0.1:8787':PAGES_API_BASE||(ONLINE?'/site':'');
 // 没连上服务时的提示：线上版和本机版说法不同
 const NOSRV=ONLINE?'线上服务暂时连不上，稍后刷新再试':'先双击 启动智能体.command 启动本机服务';
 const maskPII=t=>String(t??'').replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g,'【邮箱已遮】')
